@@ -16,6 +16,7 @@ import type { HookInput } from "@metaygn/shared/src/types.js";
 import { readStdin } from "./lib/stdin.js";
 
 const DAEMON_PORT_FILE = join(homedir(), ".claude", "aletheia", "daemon.port");
+const DAEMON_TOKEN_FILE = join(homedir(), ".claude", "aletheia", "daemon.token");
 
 /**
  * Read the daemon port from the well-known port file.
@@ -25,6 +26,19 @@ async function readDaemonPort(): Promise<number | null> {
     const raw = await readFile(DAEMON_PORT_FILE, "utf-8");
     const port = parseInt(raw.trim(), 10);
     return Number.isFinite(port) ? port : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Read the daemon auth token from the well-known token file.
+ */
+async function readDaemonToken(): Promise<string | null> {
+  try {
+    const raw = await readFile(DAEMON_TOKEN_FILE, "utf-8");
+    const token = raw.trim();
+    return token.length > 0 ? token : null;
   } catch {
     return null;
   }
@@ -48,10 +62,18 @@ async function main(): Promise<void> {
   // Fire and forget — send to daemon but do NOT wait for response
   const port = await readDaemonPort();
   if (port !== null) {
+    const token = await readDaemonToken();
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      Origin: `http://127.0.0.1:${port}`,
+    };
+    if (token) {
+      headers["Authorization"] = `Bearer ${token}`;
+    }
     // Intentionally not awaiting — fire and forget
     fetch(`http://127.0.0.1:${port}/hooks/session-end`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify(input),
     }).catch(() => {
       // Ignore errors silently

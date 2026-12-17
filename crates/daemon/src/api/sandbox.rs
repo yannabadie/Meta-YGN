@@ -1,10 +1,12 @@
 use axum::extract::State;
+use axum::http::StatusCode;
 use axum::response::Json;
 use axum::{Router, routing::post};
 use serde::Deserialize;
+use serde_json::{Value, json};
 use std::time::Duration;
 
-use metaygn_sandbox::{Hypothesis, ProcessSandbox, SandboxConfig, SandboxResult};
+use metaygn_sandbox::{Hypothesis, ProcessRunner, SandboxConfig, SandboxResult};
 
 use crate::app_state::AppState;
 
@@ -78,13 +80,34 @@ fn default_expected_success() -> bool {
 // Handlers
 // ---------------------------------------------------------------------------
 
-/// POST /sandbox/exec -- execute code in the process sandbox.
-async fn exec(State(state): State<AppState>, Json(req): Json<ExecRequest>) -> Json<SandboxResult> {
-    // TODO(security): Add bearer-token authentication. The daemon binds to
-    // 127.0.0.1 only, but any local process can execute arbitrary code via
-    // this endpoint. See security audit finding S5.
+pub(crate) fn execution_disabled() -> (StatusCode, Json<Value>) {
+    (
+        StatusCode::FORBIDDEN,
+        Json(json!({
+            "ok": false,
+            "error": "local code execution endpoints are disabled by default; \
+                      set METAYGN_ENABLE_EXEC_ENDPOINTS=1 to opt in. \
+                      Note: ProcessRunner is not an isolation sandbox."
+        })),
+    )
+}
+
+/// POST /sandbox/exec -- execute code in the host process runner.
+///
+/// Disabled by default. This endpoint is opt-in only and must never be exposed
+/// without explicit operator consent: `ProcessRunner` runs code on the host as
+/// the daemon user with no container/namespace/seccomp/filesystem/network
+/// isolation (security review META-REV-01).
+async fn exec(
+    State(state): State<AppState>,
+    Json(req): Json<ExecRequest>,
+) -> Result<Json<SandboxResult>, (StatusCode, Json<Value>)> {
+    if !state.execution_enabled {
+        return Err(execution_disabled());
+    }
+
     let result = if let Some(timeout_ms) = req.timeout_ms {
-        let timeout_sandbox = ProcessSandbox::new(SandboxConfig {
+        let timeout_sandbox = ProcessRunner::new(SandboxConfig {
             timeout: Duration::from_millis(timeout_ms.clamp(1, 30_000)), // max 30 s
             ..SandboxConfig::default()
         });
@@ -104,14 +127,20 @@ async fn exec(State(state): State<AppState>, Json(req): Json<ExecRequest>) -> Js
             timed_out: false,
         },
     };
-    Json(result)
+    Ok(Json(result))
 }
 
-/// POST /sandbox/hypothesis -- test a hypothesis in the sandbox.
+/// POST /sandbox/hypothesis -- test a hypothesis in the host process runner.
+///
+/// Disabled by default; requires the explicit execution-endpoints opt-in.
 async fn hypothesis(
     State(state): State<AppState>,
     Json(req): Json<HypothesisRequest>,
-) -> Json<SandboxResult> {
+) -> Result<Json<SandboxResult>, (StatusCode, Json<Value>)> {
+    if !state.execution_enabled {
+        return Err(execution_disabled());
+    }
+
     let h = Hypothesis {
         description: req.description,
         language: req.language,
@@ -119,7 +148,7 @@ async fn hypothesis(
         expected_success: req.expected_success,
     };
     let result = state.sandbox.test_hypothesis(&h).await;
-    Json(result)
+    Ok(Json(result))
 }
 
 // ---------------------------------------------------------------------------

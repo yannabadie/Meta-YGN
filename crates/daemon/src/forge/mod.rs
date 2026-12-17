@@ -1,7 +1,7 @@
 //! Tool forge — generates, executes, and caches ephemeral verification scripts.
 //!
 //! The forge uses **static templates** (not LLM generation) to produce small
-//! verification tools that run inside the [`ProcessSandbox`].  Each generated
+//! verification tools that run inside the [`ProcessRunner`].  Each generated
 //! script is content-hashed and cached so repeated invocations skip regeneration.
 
 pub mod engine;

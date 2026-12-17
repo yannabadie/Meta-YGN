@@ -5,7 +5,7 @@ use clap::Parser;
 use tokio::sync::watch;
 
 use metaygn_daemon::app_state::AppState;
-use metaygn_daemon::auth::AuthToken;
+use metaygn_daemon::auth::{AuthToken, write_token_file};
 
 mod telemetry;
 
@@ -88,7 +88,7 @@ async fn run_http_server(state: AppState, db_dir: PathBuf) -> Result<()> {
     let token_string = uuid::Uuid::new_v4().to_string();
     let token = AuthToken(token_string.clone());
     let token_file = db_dir.join("daemon.token");
-    std::fs::write(&token_file, &token_string)?;
+    write_token_file(&token_file, &token_string)?;
     tracing::info!("Token file written to {}", token_file.display());
 
     let app =

@@ -58,6 +58,7 @@ export async function callDaemon(
 
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
+    Origin: `http://127.0.0.1:${port}`,
   };
   if (token) {
     headers["Authorization"] = `Bearer ${token}`;

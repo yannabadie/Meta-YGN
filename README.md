@@ -236,7 +236,8 @@ Those tools use regex pattern matching or static deny lists. Aletheia-Nexus is a
 
 ## Security
 
-- **Bearer auth**: UUID v4 token on all endpoints except `/health`. Strict mode via `METAYGN_STRICT_AUTH=1`.
+- **Bearer auth**: UUID v4 token on all endpoints except `/health`, strict by default (`401` without token) and requiring a matching loopback `Origin` header; `daemon.token` is written with `0600` permissions.
+- **Local code execution**: `/sandbox/exec`, `/sandbox/hypothesis`, and `/forge/execute` are disabled by default (explicit opt-in `METAYGN_ENABLE_EXEC_ENDPOINTS=1`); `ProcessRunner` executes host subprocesses without isolation.
 - **Forge template injection prevention**: input sanitization on all template expansion paths.
 - **Heredoc delimiter randomization**: prevents delimiter injection in generated scripts.
 - **Sandbox timeout**: capped at 30s, per-request override via `timeout_ms`.

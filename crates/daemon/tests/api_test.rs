@@ -1,18 +1,46 @@
 use std::net::SocketAddr;
 
+use axum::extract::Request;
+use axum::http::{HeaderValue, header};
+use axum::middleware::Next;
 use metaygn_daemon::app_state::AppState;
 use serde_json::{Value, json};
 
-async fn start_test_server() -> SocketAddr {
-    let app = metaygn_daemon::build_app().await.unwrap();
+async fn start_test_server_with_execution(execution_enabled: bool) -> SocketAddr {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
+    let app = metaygn_daemon::build_app_with_execution(execution_enabled)
+        .await
+        .unwrap();
+    // Existing endpoint tests exercise endpoint behavior, not the auth layer
+    // (covered explicitly in security_test.rs). Inject the test token and
+    // matching loopback Origin so these tests keep testing their subject.
+    let origin = format!("http://{addr}");
+    let app = app.layer(axum::middleware::from_fn(
+        move |mut req: Request, next: Next| {
+            let origin = origin.clone();
+            async move {
+                req.headers_mut().insert(
+                    header::AUTHORIZATION,
+                    HeaderValue::from_static("Bearer test-token"),
+                );
+                if let Ok(value) = HeaderValue::from_str(&origin) {
+                    req.headers_mut().insert(header::ORIGIN, value);
+                }
+                next.run(req).await
+            }
+        },
+    ));
     tokio::spawn(async move {
         axum::serve(listener, app).await.unwrap();
     });
     // small delay for server startup
     tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     addr
+}
+
+async fn start_test_server() -> SocketAddr {
+    start_test_server_with_execution(false).await
 }
 
 #[tokio::test]
@@ -305,7 +333,10 @@ async fn analyze_returns_full_context() {
 
 #[tokio::test]
 async fn sandbox_exec_python() {
-    let addr = start_test_server().await;
+    // Execution endpoints are opt-in; this test preserves the old execution
+    // behavior with the opt-in flag enabled (default refusal is tested in
+    // security_test.rs).
+    let addr = start_test_server_with_execution(true).await;
     let url = format!("http://{addr}/sandbox/exec");
     let client = reqwest::Client::new();
     let resp = client

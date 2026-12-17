@@ -30,7 +30,9 @@ verifie `Authorization: Bearer <token>` sur toutes les routes sauf `/health`.
 - **AuthToken** : newtype `AuthToken(String)` passee comme state Axum
 - **auth_middleware()** : middleware Axum via `from_fn_with_state`
 - **Bypass** : `/health` toujours public (monitoring sans token)
-- **Mode strict** : `METAYGN_STRICT_AUTH=1` rejette avec 401 (sinon warn-only pour compatibilite v2.5)
+- **Mode strict par defaut** : rejette avec 401 sans jeton valide (l'ancien mode warn-only v2.5 est supprime)
+- **Origin local** : `Origin` doit correspondre a l'autorite loopback `Host` (`403` sinon)
+- **Permissions du token** : `daemon.token` ecrit en `0600` sur Unix
 - **Cleanup** : `daemon.token` supprime au shutdown (Ctrl+C ou `/admin/shutdown`)
 
 ## Evidence

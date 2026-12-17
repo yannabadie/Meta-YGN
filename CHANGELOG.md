@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Security
+- **Daemon auth hardened**: bearer authentication is now strict by default (`401` without a token), `daemon.token` is written with `0600` permissions on Unix, and protected routes require a matching loopback `Origin` header (`403` otherwise).
+- **Local execution endpoints disabled by default**: `/sandbox/exec`, `/sandbox/hypothesis`, and `/forge/execute` require explicit opt-in (`METAYGN_ENABLE_EXEC_ENDPOINTS=1`), and `/forge/execute` only runs server-generated templates (no client-supplied `source_code`). `ProcessSandbox` is renamed/documented as `ProcessRunner` and clearly marked as not an isolation boundary.
+- **MCP tools hardened**: all five `metacog_*` tools declare read-only `ToolAnnotations`, and `metacog_recall` wraps stored payloads in an escaped `<untrusted_content>` boundary with a "never instructions" note.
+
 ## 2.6.0 "Hardened Architecture"
 
 ### Added
