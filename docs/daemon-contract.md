@@ -8,6 +8,20 @@ The daemon binds to a dynamic localhost port on startup and writes the port numb
 to `~/.claude/aletheia/daemon.port`. Clients discover the port by reading this file.
 On graceful shutdown (Ctrl+C / SIGTERM), the port file is removed automatically.
 
+## Authentication
+
+Every route except `GET /health` requires:
+
+- `Authorization: Bearer <token>` where `<token>` is read from
+  `~/.claude/aletheia/daemon.token` (written with `0600` permissions on Unix);
+- an `Origin` header matching the daemon's loopback `Host` authority, for example
+  `Origin: http://127.0.0.1:{port}`.
+
+Authentication is strict by default: requests without a valid token receive
+`401 Unauthorized`, and authenticated requests with a missing or non-matching
+`Origin` receive `403 Forbidden`. Examples below show the endpoint-specific
+headers; add the two headers above to every non-health request.
+
 ---
 
 ## Health
@@ -519,8 +533,15 @@ Vector-similarity search over graph nodes using the configured embedding provide
 
 ### `POST /sandbox/exec`
 
-Execute a code snippet in a subprocess sandbox with timeout (5 s default)
-and output limits (64 KB default).
+**Disabled by default.** This endpoint is opt-in only: set
+`METAYGN_ENABLE_EXEC_ENDPOINTS=1` when starting the daemon to enable it.
+When disabled it returns `403 Forbidden`.
+
+**Not an isolation sandbox.** `ProcessRunner` (historically named
+`ProcessSandbox`) runs the snippet as a host subprocess with the daemon user's
+privileges, filesystem, network, and environment. Only execution time (5 s
+default) and combined output size (64 KB default) are limited. Enable this
+endpoint only for trusted code on a trusted host.
 
 **Request**:
 
@@ -556,6 +577,8 @@ and output limits (64 KB default).
 ```bash
 curl -X POST http://127.0.0.1:$PORT/sandbox/exec \
   -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $(cat ~/.claude/aletheia/daemon.token)" \
+  -H "Origin: http://127.0.0.1:$PORT" \
   -d '{"language": "python", "code": "print(2+2)"}'
 ```
 
@@ -565,6 +588,9 @@ curl -X POST http://127.0.0.1:$PORT/sandbox/exec \
 
 Test a hypothesis by executing code and comparing the result against
 `expected_success`.
+
+**Disabled by default** (same `METAYGN_ENABLE_EXEC_ENDPOINTS=1` opt-in and
+host-subprocess caveat as `/sandbox/exec`).
 
 **Request**:
 
@@ -591,6 +617,8 @@ Test a hypothesis by executing code and comparing the result against
 ```bash
 curl -X POST http://127.0.0.1:$PORT/sandbox/hypothesis \
   -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $(cat ~/.claude/aletheia/daemon.token)" \
+  -H "Origin: http://127.0.0.1:$PORT" \
   -d '{
     "description": "JSON parsing should work",
     "language": "python",
@@ -916,28 +944,29 @@ curl -X POST http://127.0.0.1:$PORT/forge/generate \
 
 ### `POST /forge/execute`
 
-Execute a `ToolSpec` in the process sandbox. Input is piped to the script
-via emulated stdin.
+**Disabled by default.** Requires `METAYGN_ENABLE_EXEC_ENDPOINTS=1`, and even
+when enabled the server generates the `ToolSpec` itself from a known template
+name plus parameters. A client-supplied `spec` or `source_code` is never
+accepted. Input is piped to the generated script via emulated stdin.
+
+**Not an isolation sandbox.** See the `/sandbox/exec` warning; the generated
+script runs as a host subprocess.
 
 **Request**:
 
 ```json
 {
-  "spec": {
-    "name": "json-validator",
-    "language": "Python",
-    "source_code": "import sys, json...",
-    "description": "Validate JSON structure",
-    "content_hash": "a1b2c3d4..."
-  },
+  "template": "json-validator",
+  "params": {},
   "input": "{\"key\": \"value\"}"
 }
 ```
 
-| Field   | Type     | Required | Description                     |
-|---------|----------|----------|---------------------------------|
-| `spec`  | ToolSpec | yes      | The tool specification to run   |
-| `input` | string   | no       | Input data piped to stdin       |
+| Field      | Type   | Required | Description                                      |
+|------------|--------|----------|--------------------------------------------------|
+| `template` | string | yes      | Name of a server-side template from `/forge/templates` |
+| `params`   | object | no       | Template parameter substitutions                 |
+| `input`    | string | no       | Input data piped to the generated script's stdin |
 
 **Response**:
 
@@ -959,14 +988,11 @@ via emulated stdin.
 ```bash
 curl -X POST http://127.0.0.1:$PORT/forge/execute \
   -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $(cat ~/.claude/aletheia/daemon.token)" \
+  -H "Origin: http://127.0.0.1:$PORT" \
   -d '{
-    "spec": {
-      "name": "json-validator",
-      "language": "Python",
-      "source_code": "import sys, json\ninput_data = sys.stdin.read()\ntry:\n  parsed = json.loads(input_data)\n  print(json.dumps({\"valid\": True}))\nexcept json.JSONDecodeError as e:\n  print(json.dumps({\"valid\": False, \"error\": str(e)}))",
-      "description": "Validate JSON",
-      "content_hash": "abc123"
-    },
+    "template": "json-validator",
+    "params": {},
     "input": "{\"test\": 1}"
   }'
 ```

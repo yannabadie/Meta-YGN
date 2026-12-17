@@ -27,10 +27,12 @@ pub struct TuiApp {
 impl TuiApp {
     /// Create a new `TuiApp` targeting the given daemon port.
     pub fn new(daemon_port: u16) -> Self {
-        let client = Client::builder()
-            .timeout(Duration::from_millis(1500))
-            .build()
-            .expect("failed to build HTTP client");
+        let client = crate::util::http_client_for_port(daemon_port).unwrap_or_else(|_| {
+            Client::builder()
+                .timeout(Duration::from_millis(1500))
+                .build()
+                .expect("failed to build HTTP client")
+        });
 
         Self {
             daemon_port,

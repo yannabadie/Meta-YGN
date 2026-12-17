@@ -41,9 +41,9 @@ updated: 2026-04-07
 ## Auth (v2.6)
 
 Bearer-token auth sur tous les endpoints sauf `/health`.
-Token UUID v4 genere au demarrage, ecrit dans `~/.claude/aletheia/daemon.token`.
-Middleware Axum (`auth_middleware`) verifie `Authorization: Bearer <token>`.
-Mode strict via `METAYGN_STRICT_AUTH=1` (sinon warn-only pour compat v2.5).
+Token UUID v4 genere au demarrage, ecrit dans `~/.claude/aletheia/daemon.token` en `0600`.
+Middleware Axum (`auth_middleware`) verifie `Authorization: Bearer <token>` strict par defaut (`401` sans jeton) et exige un `Origin` loopback correspondant (`403` sinon).
+Les routes d'execution (`/sandbox/exec`, `/sandbox/hypothesis`, `/forge/execute`) sont desactivees par defaut (opt-in `METAYGN_ENABLE_EXEC_ENDPOINTS=1`) ; `ProcessRunner` n'est pas une sandbox isolee.
 Token et port files supprimes au shutdown.
 
 ## Module split (v2.6)

@@ -8,7 +8,7 @@ use metaygn_core::runner::ControlLoop;
 use metaygn_memory::embeddings::{EmbeddingProvider, HashEmbedProvider};
 use metaygn_memory::graph::GraphMemory;
 use metaygn_memory::store::MemoryStore;
-use metaygn_sandbox::ProcessSandbox;
+use metaygn_sandbox::ProcessRunner;
 use metaygn_shared::budget_tracker::SessionBudget;
 use metaygn_verifiers::adaptive::AdaptiveGuardMemory;
 use metaygn_verifiers::guard_pipeline::GuardPipeline;
@@ -18,13 +18,29 @@ use crate::profiler::fatigue::FatigueProfiler;
 use crate::profiler::plasticity::PlasticityTracker;
 use crate::session::SessionStore;
 
+/// Environment variable that explicitly opts in to the local code-execution
+/// HTTP endpoints (`/sandbox/exec`, `/sandbox/hypothesis`, `/forge/execute`).
+///
+/// These endpoints run subprocesses on the host without isolation, so they are
+/// disabled unless this variable is set to `1` or `true`.
+pub const ENABLE_EXEC_ENDPOINTS_ENV: &str = "METAYGN_ENABLE_EXEC_ENDPOINTS";
+
+/// Return `true` only when execution endpoints have been explicitly enabled.
+pub fn execution_endpoints_enabled() -> bool {
+    std::env::var(ENABLE_EXEC_ENDPOINTS_ENV)
+        .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+        .unwrap_or(false)
+}
+
 /// Shared application state for the daemon.
 #[derive(Clone)]
 pub struct AppState {
     pub memory: Arc<MemoryStore>,
     pub control_loop: Arc<ControlLoop>,
     pub guard_pipeline: Arc<GuardPipeline>,
-    pub sandbox: Arc<ProcessSandbox>,
+    pub sandbox: Arc<ProcessRunner>,
+    /// Whether the opt-in local code-execution endpoints are enabled.
+    pub execution_enabled: bool,
     pub fatigue: Arc<Mutex<FatigueProfiler>>,
     pub graph: Arc<GraphMemory>,
     pub evolver: Arc<Mutex<HeuristicEvolver>>,
@@ -80,9 +96,15 @@ impl AppState {
     /// Create a new AppState backed by an in-memory SQLite database.
     /// Useful for tests.
     pub async fn new_in_memory() -> Result<Self> {
+        Self::new_in_memory_with_execution(execution_endpoints_enabled()).await
+    }
+
+    /// Create a new in-memory AppState with an explicit execution-endpoint
+    /// opt-in flag (used by tests to verify both refusal and opt-in modes).
+    pub async fn new_in_memory_with_execution(execution_enabled: bool) -> Result<Self> {
         let store = MemoryStore::open_in_memory().await?;
         let graph = GraphMemory::open_in_memory().await?;
-        let sandbox = Arc::new(ProcessSandbox::with_defaults());
+        let sandbox = Arc::new(ProcessRunner::with_defaults());
 
         let mut evolver = HeuristicEvolver::new(20);
         Self::load_persisted_heuristics(&store, &mut evolver).await;
@@ -123,6 +145,7 @@ impl AppState {
             control_loop: Arc::new(ControlLoop::new()),
             guard_pipeline: Arc::new(GuardPipeline::new()),
             sandbox: sandbox.clone(),
+            execution_enabled,
             fatigue: Arc::new(Mutex::new(FatigueProfiler::with_defaults())),
             graph: Arc::new(graph),
             evolver: Arc::new(Mutex::new(evolver)),
@@ -139,11 +162,17 @@ impl AppState {
 
     /// Create a new AppState backed by a file-based SQLite database.
     pub async fn new(db_path: &str) -> Result<Self> {
+        Self::new_with_execution(db_path, execution_endpoints_enabled()).await
+    }
+
+    /// Create a new file-backed AppState with an explicit execution-endpoint
+    /// opt-in flag.
+    pub async fn new_with_execution(db_path: &str, execution_enabled: bool) -> Result<Self> {
         let store = MemoryStore::open(db_path).await?;
         // Graph memory shares the same directory as the main store.
         let graph_path = format!("{db_path}.graph.db");
         let graph = GraphMemory::open(&graph_path).await?;
-        let sandbox = Arc::new(ProcessSandbox::with_defaults());
+        let sandbox = Arc::new(ProcessRunner::with_defaults());
 
         let mut evolver = HeuristicEvolver::new(20);
         Self::load_persisted_heuristics(&store, &mut evolver).await;
@@ -184,6 +213,7 @@ impl AppState {
             control_loop: Arc::new(ControlLoop::new()),
             guard_pipeline: Arc::new(GuardPipeline::new()),
             sandbox: sandbox.clone(),
+            execution_enabled,
             fatigue: Arc::new(Mutex::new(FatigueProfiler::with_defaults())),
             graph: Arc::new(graph),
             evolver: Arc::new(Mutex::new(evolver)),

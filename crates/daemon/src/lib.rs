@@ -11,6 +11,7 @@ pub mod proxy;
 #[cfg(feature = "semantic")]
 pub mod semantic_router;
 pub mod session;
+pub mod untrusted;
 pub mod verification;
 
 use anyhow::Result;
@@ -24,7 +25,15 @@ use crate::auth::AuthToken;
 /// Includes a dummy shutdown sender so `/admin/shutdown` works in tests.
 /// Uses a fixed test token for the auth middleware.
 pub async fn build_app() -> Result<Router> {
-    let state = AppState::new_in_memory().await?;
+    build_app_with_execution(crate::app_state::execution_endpoints_enabled()).await
+}
+
+/// Build the app with an in-memory database and an explicit opt-in flag for
+/// the local code-execution endpoints.
+/// Includes a dummy shutdown sender so `/admin/shutdown` works in tests.
+/// Uses a fixed test token for the auth middleware.
+pub async fn build_app_with_execution(execution_enabled: bool) -> Result<Router> {
+    let state = AppState::new_in_memory_with_execution(execution_enabled).await?;
     let (shutdown_tx, _shutdown_rx) = watch::channel(false);
     let token = AuthToken("test-token".to_string());
     Ok(build_app_with_state(state, token).layer(axum::Extension(shutdown_tx)))

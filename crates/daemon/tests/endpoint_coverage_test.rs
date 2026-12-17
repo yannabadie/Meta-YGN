@@ -4,6 +4,7 @@
 //! HTTP 200 with valid JSON containing the expected response fields.
 
 use reqwest::Client;
+use reqwest::header::{AUTHORIZATION, HeaderMap, HeaderValue, ORIGIN};
 use serde_json::{Value, json};
 use std::time::Duration;
 
@@ -21,8 +22,15 @@ async fn start_test_daemon() -> (Client, String) {
     });
     // Small delay for server startup
     tokio::time::sleep(Duration::from_millis(50)).await;
+    let mut headers = HeaderMap::new();
+    headers.insert(AUTHORIZATION, HeaderValue::from_static("Bearer test-token"));
+    headers.insert(
+        ORIGIN,
+        HeaderValue::from_str(&format!("http://{addr}")).unwrap(),
+    );
     let client = Client::builder()
         .timeout(Duration::from_secs(5))
+        .default_headers(headers)
         .build()
         .unwrap();
     (client, format!("http://{addr}"))

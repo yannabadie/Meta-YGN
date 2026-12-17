@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use metaygn_sandbox::{Hypothesis, ProcessSandbox, SandboxConfig, SandboxError};
+use metaygn_sandbox::{Hypothesis, ProcessRunner, SandboxConfig, SandboxError};
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -52,7 +52,7 @@ async fn execute_python_hello() {
         return;
     }
 
-    let sandbox = ProcessSandbox::with_defaults();
+    let sandbox = ProcessRunner::with_defaults();
     let result = sandbox
         .execute("python", r#"print("hello")"#)
         .await
@@ -75,7 +75,7 @@ async fn execute_python_error() {
         return;
     }
 
-    let sandbox = ProcessSandbox::with_defaults();
+    let sandbox = ProcessRunner::with_defaults();
     let result = sandbox
         .execute("python", "raise Exception('boom')")
         .await
@@ -101,7 +101,7 @@ async fn execute_bash_echo() {
         return;
     }
 
-    let sandbox = ProcessSandbox::with_defaults();
+    let sandbox = ProcessRunner::with_defaults();
     let result = sandbox
         .execute("bash", "echo hello_from_bash")
         .await
@@ -127,7 +127,7 @@ async fn execute_node_hello() {
         return;
     }
 
-    let sandbox = ProcessSandbox::with_defaults();
+    let sandbox = ProcessRunner::with_defaults();
     let result = sandbox
         .execute("node", "console.log('hello_node')")
         .await
@@ -158,7 +158,7 @@ async fn execute_timeout() {
         return;
     }
 
-    let sandbox = ProcessSandbox::new(SandboxConfig {
+    let sandbox = ProcessRunner::new(SandboxConfig {
         timeout: Duration::from_secs(1),
         max_output_bytes: 64 * 1024,
     });
@@ -186,7 +186,7 @@ async fn hypothesis_success_matches() {
         return;
     }
 
-    let sandbox = ProcessSandbox::with_defaults();
+    let sandbox = ProcessRunner::with_defaults();
     let hypothesis = Hypothesis {
         description: "Python print should succeed".to_string(),
         language: "python".to_string(),
@@ -211,7 +211,7 @@ async fn hypothesis_failure_matches() {
         return;
     }
 
-    let sandbox = ProcessSandbox::with_defaults();
+    let sandbox = ProcessRunner::with_defaults();
     let hypothesis = Hypothesis {
         description: "Python exception should fail".to_string(),
         language: "python".to_string(),
@@ -234,7 +234,7 @@ async fn hypothesis_failure_matches() {
 
 #[tokio::test]
 async fn unsupported_language_errors() {
-    let sandbox = ProcessSandbox::with_defaults();
+    let sandbox = ProcessRunner::with_defaults();
     let result = sandbox.execute("cobol", "DISPLAY 'HI'").await;
 
     assert!(result.is_err(), "expected error for unsupported language");
@@ -248,7 +248,7 @@ async fn unsupported_language_errors() {
 
 #[tokio::test]
 async fn unsupported_language_rust() {
-    let sandbox = ProcessSandbox::with_defaults();
+    let sandbox = ProcessRunner::with_defaults();
     let result = sandbox.execute("rust", "fn main() {}").await;
 
     assert!(result.is_err(), "expected error for rust");
@@ -264,7 +264,7 @@ async fn unsupported_language_rust() {
 
 #[tokio::test]
 async fn hypothesis_unsupported_language_returns_failure() {
-    let sandbox = ProcessSandbox::with_defaults();
+    let sandbox = ProcessRunner::with_defaults();
     let hypothesis = Hypothesis {
         description: "COBOL should not work".to_string(),
         language: "cobol".to_string(),
@@ -290,7 +290,7 @@ async fn output_truncation() {
         return;
     }
 
-    let sandbox = ProcessSandbox::new(SandboxConfig {
+    let sandbox = ProcessRunner::new(SandboxConfig {
         timeout: Duration::from_secs(5),
         max_output_bytes: 32, // very small limit
     });

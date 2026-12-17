@@ -4,11 +4,11 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use metaygn_daemon::forge::{ScriptLang, engine::ForgeEngine, list_templates};
-use metaygn_sandbox::ProcessSandbox;
+use metaygn_sandbox::ProcessRunner;
 
 /// Helper: create a `ForgeEngine` backed by a default sandbox.
 fn engine() -> ForgeEngine {
-    let sandbox = Arc::new(ProcessSandbox::with_defaults());
+    let sandbox = Arc::new(ProcessRunner::with_defaults());
     ForgeEngine::new(sandbox)
 }
 

@@ -1,8 +1,22 @@
-//! Process-based sandbox for executing code snippets with timeout and resource limits.
+//! Process runner for executing code snippets with timeout and output limits.
 //!
-//! This crate provides the "shadow sandboxing" feature -- the AI tests hypotheses
-//! before presenting results to the user.  The initial backend is process-based;
-//! a WASM/wasmtime backend is available behind the `wasm` feature gate.
+//! **This is NOT a security sandbox and provides NO isolation boundary.**
+//! `ProcessRunner` spawns the requested interpreter (`python3`, `node`, `bash`)
+//! directly on the host with the full privileges and environment of the
+//! daemon user. There is no container, namespace, seccomp filter, filesystem
+//! restriction, network restriction, memory limit, or user switch. The only
+//! limits are a wall-clock timeout (5 s by default) and a combined stdout+stderr
+//! byte cap (64 KiB by default).
+//!
+//! Never run untrusted or agent-generated code through `ProcessRunner` unless
+//! the caller has an explicit opt-in and understands that the code executes as
+//! the host user. The HTTP daemon keeps `/sandbox/exec`, `/sandbox/hypothesis`
+//! and `/forge/execute` disabled by default for this reason.
+//!
+//! This crate provides the "shadow execution" feature -- the AI tests
+//! hypotheses before presenting results to the user. The initial backend is
+//! process-based; a WASM/wasmtime backend is available behind the `wasm`
+//! feature gate.
 
 #[cfg(feature = "wasm")]
 pub mod wasm_sandbox;
@@ -72,33 +86,48 @@ pub enum SandboxError {
 }
 
 // ---------------------------------------------------------------------------
-// ProcessSandbox
+// ProcessRunner
 // ---------------------------------------------------------------------------
 
-/// Runs code snippets as sub-processes with timeout and output limits.
-pub struct ProcessSandbox {
+/// Runs code snippets as sub-processes with a timeout and output limit.
+///
+/// **Not a sandbox.** The child process runs directly on the host with the
+/// caller's user identity, filesystem, network, and environment. This type only
+/// provides a timeout and an output cap; it must not be treated as an
+/// isolation boundary for untrusted code.
+pub struct ProcessRunner {
     config: SandboxConfig,
 }
 
-impl ProcessSandbox {
-    /// Create a new sandbox with the given configuration.
+/// Historical name for [`ProcessRunner`], kept as a compatibility alias.
+///
+/// New code should use `ProcessRunner`; the old name overstated the isolation
+/// provided by this component.
+pub type ProcessSandbox = ProcessRunner;
+
+impl ProcessRunner {
+    /// Create a new runner with the given configuration.
     pub fn new(config: SandboxConfig) -> Self {
         Self { config }
     }
 
-    /// Create a sandbox with default settings (5 s timeout, 64 KB output).
+    /// Create a runner with default settings (5 s timeout, 64 KB output).
     pub fn with_defaults() -> Self {
         Self::new(SandboxConfig::default())
     }
 
-    /// Execute a code snippet in a subprocess.
+    /// Execute a code snippet in a host subprocess.
     ///
     /// Supported languages: `"python"`, `"node"`, `"bash"`.
-    /// `"rust"` is not yet supported (compilation is too slow for sandboxing).
+    /// `"rust"` is not yet supported (compilation is too slow for execution).
+    ///
+    /// The snippet runs **without isolation** (no container, namespace, seccomp,
+    /// filesystem, network, or memory restrictions). Callers must opt in
+    /// explicitly before passing untrusted code.
     pub async fn execute(&self, language: &str, code: &str) -> Result<SandboxResult, SandboxError> {
         let (program, args) = Self::build_command(language, code)?;
 
-        debug!(language, "sandbox: spawning process");
+        debug!(language, "process runner: spawning process");
 
         let start = Instant::now();
 
@@ -158,7 +187,7 @@ impl ProcessSandbox {
                     language,
                     exit_code = ?exit_code,
                     duration_ms,
-                    "sandbox: execution completed"
+                    "process runner: execution completed"
                 );
 
                 Ok(SandboxResult {
@@ -175,7 +204,7 @@ impl ProcessSandbox {
                 // Timeout -- try to kill the child.
                 warn!(
                     language,
-                    duration_ms, "sandbox: execution timed out, killing child"
+                    duration_ms, "process runner: execution timed out, killing child"
                 );
                 let _ = child.kill().await;
 
@@ -328,7 +357,7 @@ mod tests {
 
     #[test]
     fn build_command_python() {
-        let (prog, args) = ProcessSandbox::build_command("python", "print('hi')")
+        let (prog, args) = ProcessRunner::build_command("python", "print('hi')")
             .expect("python should be a supported language");
         if cfg!(windows) {
             assert_eq!(prog, "python");
@@ -340,7 +369,7 @@ mod tests {
 
     #[test]
     fn build_command_node() {
-        let (prog, args) = ProcessSandbox::build_command("node", "console.log(1)")
+        let (prog, args) = ProcessRunner::build_command("node", "console.log(1)")
             .expect("node should be a supported language");
         assert_eq!(prog, "node");
         assert_eq!(args, vec!["-e", "console.log(1)"]);
@@ -348,7 +377,7 @@ mod tests {
 
     #[test]
     fn build_command_bash() {
-        let (prog, args) = ProcessSandbox::build_command("bash", "echo hi")
+        let (prog, args) = ProcessRunner::build_command("bash", "echo hi")
             .expect("bash should be a supported language");
         if cfg!(windows) {
             // On Windows we prefer Git Bash over WSL bash.
@@ -361,7 +390,7 @@ mod tests {
 
     #[test]
     fn build_command_rust_unsupported() {
-        let result = ProcessSandbox::build_command("rust", "fn main() {}");
+        let result = ProcessRunner::build_command("rust", "fn main() {}");
         assert!(result.is_err());
         let err = result.expect_err("rust should be unsupported");
         assert!(matches!(err, SandboxError::UnsupportedLanguage(_)));
@@ -369,7 +398,7 @@ mod tests {
 
     #[test]
     fn build_command_unknown_language() {
-        let result = ProcessSandbox::build_command("cobol", "DISPLAY 'HI'");
+        let result = ProcessRunner::build_command("cobol", "DISPLAY 'HI'");
         assert!(result.is_err());
         let err = result.expect_err("cobol should be unsupported");
         assert!(matches!(err, SandboxError::UnsupportedLanguage(_)));

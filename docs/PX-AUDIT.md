@@ -52,7 +52,7 @@ Status: ✅ FIXED | ⬜ OPEN | 🔄 PARTIAL | ⏭️ DEFERRED
 
 | # | Issue | Status | Detail |
 |---|-------|--------|--------|
-| P3.1 | WASM sandbox backend | ⏭️ DEFERRED | Process sandbox sufficient for v1.0 |
+| P3.1 | WASM sandbox backend | ⏭️ DEFERRED | `ProcessRunner` (ex-`ProcessSandbox`) is not an isolation boundary; execution endpoints are opt-in only (`METAYGN_ENABLE_EXEC_ENDPOINTS=1`) pending real isolation |
 | P3.2 | Dialectic topology (teacher-student) | ⏭️ DEFERRED | Requires 3-call orchestration |
 | P3.3 | LLM-driven heuristic mutation | ⏭️ DEFERRED v1.1 | GPT-5.3-Codex xhigh identified |
 | P3.4 | Cross-session learning in competence | 🔄 PARTIAL | Historical rate blending exists, domain-specific v1.1 |

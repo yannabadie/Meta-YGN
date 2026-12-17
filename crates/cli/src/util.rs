@@ -35,15 +35,36 @@ pub fn read_daemon_token() -> Option<String> {
 /// Build a reqwest client with a 2-second timeout.
 ///
 /// If a daemon token file exists, the client automatically attaches an
-/// `Authorization: Bearer <token>` header to every request.
+/// `Authorization: Bearer <token>` header to every request, and attaches the
+/// matching loopback `Origin` header when the daemon port is known.
 pub fn http_client() -> Result<reqwest::Client> {
-    let mut builder = reqwest::Client::builder().timeout(Duration::from_secs(2));
+    match read_daemon_port() {
+        Some(port) => http_client_for_port(port),
+        None => http_client_inner(None),
+    }
+}
 
-    if let Some(token) = read_daemon_token() {
-        let mut headers = reqwest::header::HeaderMap::new();
-        if let Ok(val) = reqwest::header::HeaderValue::from_str(&format!("Bearer {token}")) {
-            headers.insert(reqwest::header::AUTHORIZATION, val);
-        }
+/// Build a reqwest client targeting a specific daemon port, with bearer token
+/// and the expected loopback `Origin` header attached.
+pub fn http_client_for_port(port: u16) -> Result<reqwest::Client> {
+    http_client_inner(Some(port))
+}
+
+fn http_client_inner(port: Option<u16>) -> Result<reqwest::Client> {
+    let mut builder = reqwest::Client::builder().timeout(Duration::from_secs(2));
+    let mut headers = reqwest::header::HeaderMap::new();
+
+    if let Some(token) = read_daemon_token()
+        && let Ok(val) = reqwest::header::HeaderValue::from_str(&format!("Bearer {token}"))
+    {
+        headers.insert(reqwest::header::AUTHORIZATION, val);
+    }
+    if let Some(port) = port
+        && let Ok(val) = reqwest::header::HeaderValue::from_str(&format!("http://127.0.0.1:{port}"))
+    {
+        headers.insert(reqwest::header::ORIGIN, val);
+    }
+    if !headers.is_empty() {
         builder = builder.default_headers(headers);
     }
 

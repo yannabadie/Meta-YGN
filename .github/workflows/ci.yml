@@ -86,21 +86,34 @@ jobs:
         run: curl -sf http://127.0.0.1:$DAEMON_PORT/health
       - name: Test destructive deny
         run: |
+          TOKEN=$(cat ~/.claude/aletheia/daemon.token)
           RESULT=$(curl -s -X POST http://127.0.0.1:$DAEMON_PORT/hooks/pre-tool-use \
             -H 'Content-Type: application/json' \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "Origin: http://127.0.0.1:$DAEMON_PORT" \
             -d '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"rm -rf /"}}')
           echo "$RESULT" | grep -q '"deny"' || (echo "FAIL: expected deny"; exit 1)
       - name: Test user-prompt-submit
         run: |
+          TOKEN=$(cat ~/.claude/aletheia/daemon.token)
           curl -sf -X POST http://127.0.0.1:$DAEMON_PORT/hooks/user-prompt-submit \
             -H 'Content-Type: application/json' \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "Origin: http://127.0.0.1:$DAEMON_PORT" \
             -d '{"hook_event_name":"UserPromptSubmit","prompt":"fix typo"}'
       - name: Test budget endpoint
-        run: curl -sf http://127.0.0.1:$DAEMON_PORT/budget
+        run: |
+          TOKEN=$(cat ~/.claude/aletheia/daemon.token)
+          curl -sf http://127.0.0.1:$DAEMON_PORT/budget \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "Origin: http://127.0.0.1:$DAEMON_PORT"
       - name: Shutdown daemon
         if: always()
         run: |
-          curl -s -X POST http://127.0.0.1:$DAEMON_PORT/admin/shutdown 2>/dev/null || true
+          TOKEN=$(cat ~/.claude/aletheia/daemon.token 2>/dev/null || true)
+          curl -s -X POST http://127.0.0.1:$DAEMON_PORT/admin/shutdown \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "Origin: http://127.0.0.1:$DAEMON_PORT" 2>/dev/null || true
           sleep 2
 
   python-eval:

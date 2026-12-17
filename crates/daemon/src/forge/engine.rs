@@ -1,7 +1,7 @@
 //! Forge engine — generates, caches, and executes verification tools.
 //!
 //! The engine pairs the static [`Template`] catalogue with the
-//! [`ProcessSandbox`] to produce and run ephemeral verification scripts.
+//! [`ProcessRunner`] to produce and run ephemeral verification scripts.
 //! Scripts are content-hashed (SHA-256) so repeated invocations with identical
 //! source code are served from cache.
 
@@ -12,7 +12,7 @@ use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use metaygn_sandbox::ProcessSandbox;
+use metaygn_sandbox::ProcessRunner;
 
 use super::templates::get_template;
 
@@ -28,7 +28,7 @@ pub enum ScriptLang {
 }
 
 impl ScriptLang {
-    /// Convert to the string tag expected by [`ProcessSandbox::execute`].
+    /// Convert to the string tag expected by [`ProcessRunner::execute`].
     pub fn as_sandbox_tag(&self) -> &'static str {
         match self {
             ScriptLang::Python => "python",
@@ -66,12 +66,12 @@ pub struct ForgeResult {
 pub struct ForgeEngine {
     /// Cache: `content_hash` -> `ToolSpec`.
     cache: HashMap<String, ToolSpec>,
-    sandbox: Arc<ProcessSandbox>,
+    sandbox: Arc<ProcessRunner>,
 }
 
 impl ForgeEngine {
     /// Create a new engine backed by the given sandbox.
-    pub fn new(sandbox: Arc<ProcessSandbox>) -> Self {
+    pub fn new(sandbox: Arc<ProcessRunner>) -> Self {
         Self {
             cache: HashMap::new(),
             sandbox,
